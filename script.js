@@ -5354,49 +5354,41 @@ function initMobileSlideInsToggle() {
   // Optional: expose for other modules (detail re-entry)
   window.resetGroupGalleryScroll = resetGalleryScrollPositions;
 
-  // Render the ad-hoc gallery title: one removable chip per tag (each with an "X").
-  function renderAdhocGalleryTitle(tagsMaybe) {
+  function renderGalleryFilterTitle(filters = window.activeTags, filterType = 'tag') {
     const tEl = document.querySelector('#group-gallery .title-box h2');
     const sEl = document.querySelector('#group-gallery .title-box h3');
     if (!tEl) return;
 
-    // Normalize: accept array or Set
-    const raw = (typeof tagsMaybe !== 'undefined') ? tagsMaybe : (window.activeTags || []);
-    const tags = Array.isArray(raw) ? raw : (raw instanceof Set ? [...raw] : []);
-
-    // Reset content
+    const names = Array.isArray(filters) ? filters : (filters instanceof Set ? [...filters] : []);
     tEl.innerHTML = '';
 
-    tags.forEach((tag, index) => {
+    names.forEach((name, index) => {
       const span = document.createElement('span');
       span.className = 'adhoc-title-tag';
-      span.dataset.tag = tag;
+      span.dataset[filterType] = name;
 
       const label = document.createElement('span');
       label.className = 'adhoc-title-tag-label';
-      label.textContent = tag;
+      label.textContent = name;
 
       const close = document.createElement('button');
       close.type = 'button';
       close.className = 'adhoc-title-tag-close';
-      close.setAttribute('aria-label', `Remove tag ${tag}`);
-      close.setAttribute('data-cursor-label', 'remove tag');
+      close.setAttribute('aria-label', `Remove ${filterType} ${name}`);
+      close.setAttribute('data-cursor-label', `remove ${filterType}`);
       close.textContent = '×';
 
       span.appendChild(label);
       span.appendChild(close);
       tEl.appendChild(span);
 
-      // Line-break between tags
-      if (index < tags.length - 1) {
+      if (index < names.length - 1) {
         tEl.appendChild(document.createElement('br'));
       }
     });
 
-    // No subtitle in ad-hoc gallery
     if (sEl) sEl.textContent = '';
 
-    // NEW: shrink-to-fit when many tags would overflow the title box
     scheduleFitAdhocGalleryTitle();
   }
 
@@ -5446,8 +5438,7 @@ function initMobileSlideInsToggle() {
   function fitAdhocGalleryTitleNow() {
     __adhocFitRaf = 0;
   
-    // Only in the ad-hoc tags gallery
-    if (!document.body.classList.contains('in-adhoc-gallery')) return;
+    if (!document.body.matches('.in-adhoc-gallery, .in-theme-gallery')) return;
   
     const gg = document.getElementById('group-gallery');
     if (!gg || !gg.classList.contains('active')) return;
@@ -5820,9 +5811,7 @@ function initMobileSlideInsToggle() {
     resetGalleryScrollPositions();
 
     // Title: one removable chip per tag; no group subtitle
-    if (typeof renderAdhocGalleryTitle === 'function') {
-      renderAdhocGalleryTitle(titleLines);
-    }
+    renderGalleryFilterTitle(titleLines);
 
     // Ad-hoc gallery should NOT show Authors/Contributors (they can linger from group gallery)
     setGalleryAuthorsLine([]);
@@ -5925,11 +5914,7 @@ function initMobileSlideInsToggle() {
 
     resetGalleryScrollPositions();
 
-    // Title: theme name (no subtitle)
-    const tEl = document.querySelector('#group-gallery .title-box h2');
-    const sEl = document.querySelector('#group-gallery .title-box h3');
-    if (tEl) tEl.textContent = theme.title || theme.name || '';
-    if (sEl) sEl.textContent = '';
+    renderGalleryFilterTitle([theme.title || theme.name || 'Untitled theme'], 'theme');
     setGalleryAuthorsLine([]);
     setGalleryContributorsLine([]);
 
@@ -5994,14 +5979,8 @@ function initMobileSlideInsToggle() {
     const isAdhoc = !!(history.state && history.state.adhoc) || document.body.classList.contains('in-adhoc-gallery');
     if (!isActive || !isAdhoc) return;
 
-    // Normalize tags to an array
-    const raw = (typeof tagsMaybe !== 'undefined') ? tagsMaybe : (window.activeTags || []);
-    const tags = Array.isArray(raw) ? raw : (raw instanceof Set ? [...raw] : []);
-
     // 1) Update the title chips from the current tags (no subtitle)
-    if (typeof renderAdhocGalleryTitle === 'function') {
-      renderAdhocGalleryTitle(tags);
-    }
+    renderGalleryFilterTitle(tagsMaybe);
 
     // 2) Recompute which objects match the current filter and re-render
     const objs = objectsMatchingCurrentFilter();          // you already have this helper
@@ -6020,12 +5999,18 @@ function initMobileSlideInsToggle() {
     //window.__galleryImages__?.onOpen?.();
   };
 
-  // Allow removing tags directly from the ad-hoc gallery title (X on each tag).
+  // Allow removing a filter directly from the gallery title.
   const adhocTitleEl = document.querySelector('#group-gallery .title-box h2');
   if (adhocTitleEl) {
     adhocTitleEl.addEventListener('click', (e) => {
       const chip = e.target.closest('.adhoc-title-tag');
       if (!chip) return;
+
+      if (chip.hasAttribute('data-theme')) {
+        clearThemeFilter();
+        closeGallery();
+        return;
+      }
 
       const tag = chip.dataset.tag;
       if (!tag) return;
@@ -6105,6 +6090,8 @@ function initMobileSlideInsToggle() {
         if (nextState.view === VIEW.GALLERY) delete nextState.view;
         delete nextState.gallery;
         delete nextState.adhoc;
+        delete nextState.themeGallery;
+        delete nextState.themeId;
         delete nextState.gid;
         delete nextState.sidebarId;
         
@@ -11720,6 +11707,14 @@ function applyThemeFilter(theme) {
   return true;
 }
 
+function clearThemeFilter() {
+  window.activeThemeFilter = null;
+  clearThemesActiveState();
+  updateObjectGlowsWithGradient();
+  scheduleOffgridUpdate();
+  renderSelectionBar();
+}
+
 function openMenuSecondary(slideInSelector, {
   title,
   paragraphs,
@@ -14773,17 +14768,7 @@ function initSelectionBar() {
     // 1) Theme pill
     const themeLi = e.target.closest('li[data-theme-id]');
     if (themeLi) {
-      // Clear theme filter and refresh UI
-      window.activeThemeFilter = null;
-      if (typeof updateObjectGlowsWithGradient === 'function') {
-        updateObjectGlowsWithGradient();
-      }
-      if (typeof scheduleOffgridUpdate === 'function') {
-        scheduleOffgridUpdate();
-      }
-      if (typeof renderSelectionBar === 'function') {
-        renderSelectionBar();
-      }
+      clearThemeFilter();
       return;
     }
 

@@ -2098,7 +2098,7 @@ body.in-adhoc-gallery #gallery-view-switcher {
   text-decoration: underline;
 }
 
-/* Ad-hoc tag gallery: title chips with a removable "X" */
+/* Tag and theme gallery titles with a removable "X" */
 #group-gallery .title-box h2 .adhoc-title-tag {
   position: relative;
   display: inline-block;
@@ -2134,15 +2134,15 @@ body.in-adhoc-gallery #gallery-view-switcher {
 }
 
 /* Ad-hoc gallery: subtitle is unused → don’t waste vertical space */
-body.in-adhoc-gallery #group-gallery .title-box h3 {
+:is(body.in-adhoc-gallery, body.in-theme-gallery) #group-gallery .title-box h3 {
   display: none;
 }
 
 /* Ad-hoc title sizing is handled by fitAdhocGalleryTitleNow().
-   Individual tags must always remain on one line. */
-   body.in-adhoc-gallery #group-gallery .title-box h2 {
-    transform: translateY(var(--adhoc-title-offset-y, 0px));
-  }
+   Each filter title stays on one line. */
+:is(body.in-adhoc-gallery, body.in-theme-gallery) #group-gallery .title-box h2 {
+  transform: translateY(var(--adhoc-title-offset-y, 0px));
+}
 
 .wide-content .title-box h2, .wide-content .title-box h3 {
   font-style: italic;
