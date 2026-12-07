@@ -112,8 +112,9 @@ export class Grid {
       this.htmlGridElement = document.getElementById(gridId);
       this.viewportEl = document.getElementById('workspace') || document.documentElement;
       this.display = {
-        // change this default to make everything appear larger/smaller at start
-        baseZoom: 1, // e.g. 1.25 for bigger, 0.85 for smaller
+        baseZoom: 1,
+        zoomOutFactor: 0.9,
+        mobileInitialZoomOutSteps: 3,
 
         // Initial camera behavior.
         // Keeps the grouped distribution unchanged, but prevents the first viewport
@@ -298,8 +299,13 @@ export class Grid {
       this.applyGroupedScatter(this.GROUPED_SPREAD, this.GROUPED_JITTER);
       
       const initialFocus = this.display?.initialFocus || {};
-      this.fitToView(initialFocus.view || 'grouped', initialFocus.padding ?? 200);
-      this.focusInitialView(initialFocus.view || 'grouped', { animate: false });
+      const initialView = initialFocus.view || 'grouped';
+      this.fitToView(initialView, initialFocus.padding ?? 200);
+      const initialZoom = this._isMobileViewport(window.innerWidth)
+        ? this.display.baseZoom * this.display.zoomOutFactor ** this.display.mobileInitialZoomOutSteps
+        : this.display.baseZoom;
+      this.setZoomAbsolute(initialZoom, { center: false, animate: false });
+      this.focusInitialView(initialView, { animate: false });
       
       this.initDrag(); // performance
       this.initWheelBlock();
@@ -311,17 +317,6 @@ export class Grid {
       // And again once web fonts are fully ready
       if (document.fonts?.ready) {
         document.fonts.ready.then(() => this._refitAllText?.());
-      }
-      // NEW: apply initial base zoom once the grouped view is in place
-      if (this.display?.baseZoom && this.display.baseZoom !== 1) {
-        this.resetZoomToBase(/*animate*/ false);
-        // After first paint, refit once more (layout is fully settled)
-        requestAnimationFrame(() => this._refitAllText?.());
-
-        // When web fonts finish loading, refit again (fixes first-load overflow)
-        if (document.fonts && document.fonts.ready) {
-          document.fonts.ready.then(() => this._refitAllText?.());
-        }
       }
     }
 
@@ -3000,7 +2995,7 @@ export class Grid {
     }
 
     zoomOut() {
-      this._queueButtonZoom(0.9);
+      this._queueButtonZoom(this.display.zoomOutFactor);
     }
       
   
