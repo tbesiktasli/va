@@ -5708,18 +5708,18 @@ body.menu-open header {
       --detail-media-frame-h: auto;
     }
 
-    /* Header: remove wide layout and right-only padding */
+    /* Keep the location pill clear of the floating Back button. */
     #detail-content .content-header {
-      padding: 12px 16px 8px 16px;   /* was: 20px 50px 20px 0 */
-      box-sizing: border-box;
+      width: auto;
+      padding: 12px 16px 8px calc(12px + var(--fab-size) + 8px);
     }
 
     #detail-content .content-header .location {
-      display: inline-block;       /* needed for width/ellipsis */
-      max-width: 60%;              /* cap width to 80% of header */
-      white-space: nowrap;         /* no wrapping to next line */
-      overflow: hidden;            /* clip overflow */
-      text-overflow: ellipsis;     /* show ... when clipped */
+      box-sizing: border-box;
+      max-width: 100%;
+      white-space: normal;
+      overflow-wrap: anywhere;
+      text-align: left;
     }
 
     /* Main title on detail page: smaller & tighter */
@@ -5788,10 +5788,6 @@ body.menu-open header {
     .detail-description-block {
       padding: 0;
       margin-bottom: 0px;
-    }
-
-    .content-header {
-      width: auto;
     }
 
     #content-tts-button {
