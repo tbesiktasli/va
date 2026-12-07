@@ -5693,12 +5693,10 @@ body.menu-open header {
       margin: 0;
     }
 
-    /* Mobile: center the pinned location chip in group gallery */
+    /* Mobile: keep the right-aligned location chip within the viewport */
     #gallery-location-chip {
-      left: 50%;
-      right: auto;
-      transform: translateX(-50%);
-      max-width: calc(100vw - 32px); /* keep some side breathing room */
+      box-sizing: border-box;
+      max-width: calc(100vw - 32px);
     }
 
     /* 4. Object detail page (#detail-content) – mobile */
