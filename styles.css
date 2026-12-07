@@ -4060,6 +4060,9 @@ ul.tag-group-switch {
   flex-direction: column;
   padding: 0px 100px 0px 100px;
   --overlay-menu-col-gap: clamp(24px, 6vw, 120px);
+  --overlay-menu-max-item-size: 3.2em;
+  --overlay-menu-max-item-gap: 20px;
+  --overlay-menu-edge-space: clamp(12px, calc(12dvh - 36px), 60px);
   --overlay-submenu-font-size: 2em;
   --overlay-episodes-font-scale: 0.8; /* Episodes will be 80% of normal submenu size */
   --overlay-menu-panel-ms: 280ms;
@@ -4088,13 +4091,13 @@ ul.tag-group-switch {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); /* left / right */
   grid-template-rows: minmax(0, 1fr) auto;             /* content + footer row */
-  column-gap: var(--overlay-menu-col-gap);
+  gap: clamp(8px, 2dvh, 20px) var(--overlay-menu-col-gap);
   align-items: stretch;
 
   flex: 1;
   min-height: 0;
 
-  padding: 60px 0 0 0; /* keep top spacing, avoid shortening the bottom */
+  padding-top: var(--overlay-menu-edge-space);
   opacity: 0;
   transition: opacity var(--overlay-menu-item-in-ms) ease;
 }
@@ -4123,9 +4126,12 @@ ul.tag-group-switch {
 .main-menu {
   display: flex;
   flex-direction: column;
-  gap: 20px;
-  font-size: 3.2em;
-  margin-top: 40px;
+  gap: clamp(6px, 2.5dvh, var(--overlay-menu-max-item-gap));
+  font-size: clamp(1.5em, calc((100dvh - var(--header-h)) * 0.075), var(--overlay-menu-max-item-size));
+  margin-top: clamp(0px, calc(10dvh - 40px), 40px);
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .main-menu .menu-heading {
@@ -4229,16 +4235,10 @@ ul.tag-group-switch {
   transition-duration: 420ms, 240ms, 420ms;
 }
 
-/* Desktop: different bottom padding per column */
 @media (min-width: 769px) {
-  /* left column keeps the generous bottom spacing */
-  .overlay-content .overlay-footer {
-    padding-bottom: 60px;
-  }
-
-  /* right column (scroll area) gets only a small bottom padding */
+  .overlay-content .overlay-footer,
   .overlay-content .sub-menu {
-    padding-bottom: 60px;
+    padding-bottom: var(--overlay-menu-edge-space);
   }
 }
 
@@ -5384,6 +5384,8 @@ body.menu-open header {
     }
 
     #overlay-menu {
+      --overlay-menu-max-item-size: 2.2em;
+      --overlay-menu-max-item-gap: 12px;
       padding: 12px 16px 0px 16px;
       overflow-y: auto;
       overflow-x: hidden;
@@ -5394,27 +5396,21 @@ body.menu-open header {
       display: none;
     }
   
-    /* Stack main menu and sub-menu vertically instead of side by side */
+    /* Stack the menu above the footer on narrow screens. */
     .overlay-content {
+      --overlay-menu-stack-gap: clamp(8px, 4dvh, 24px);
       display: flex;
       flex-direction: column;
-      padding: 24px 0 16px 0;
-      gap: 24px;
+      padding: var(--overlay-menu-stack-gap) 0 clamp(8px, 3dvh, 16px);
+      gap: var(--overlay-menu-stack-gap);
+    }
 
-      flex: 1;          /* <-- critical: constrain height */
-      min-height: 0;    /* <-- critical: allow children to overflow/scroll */
-    }
-  
-    /* Main menu: smaller fonts, less top margin, tighter gaps */
     .main-menu {
-      font-size: 2.2em;              /* was 4em on desktop */
-      margin-top: 0;              /* was 100px */
-      gap: 12px;                     /* was 20px between items */
-      flex: 1 1 auto;   /* <-- critical: take remaining height */
-      min-height: 0;    /* <-- critical: allow #sub-menu to scroll */
-      justify-content: center; /* ✅ vertical centering for mobile */
+      flex: 1 1 auto;
+      margin-top: 0;
+      justify-content: safe center;
     }
-  
+
     /* Sub-menu: smaller fonts and tighter spacing */
     .sub-menu {
       font-size: 1.2rem;
@@ -5870,6 +5866,7 @@ body.menu-open header {
     }
 
     .overlay-footer {
+      flex: 0 0 auto;
       justify-content: center;
       width: 100%;
     }
