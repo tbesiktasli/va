@@ -391,11 +391,10 @@ export class Grid {
     
     _vh() { return this.viewportEl?.clientHeight || window.innerHeight; }    
 
-    _isMobileViewport() {
+    _isMobileViewport(viewportWidth = this._vw?.() ?? window.innerWidth) {
       const cfg = this.detailConfig?.mobile || {};
       const breakpoint = cfg.breakpoint ?? 768;
-      const vw = this._vw?.() ?? window.innerWidth;
-      return vw <= breakpoint;
+      return viewportWidth <= breakpoint;
     }
 
     _getCameraLeftTop() {
@@ -2976,7 +2975,9 @@ export class Grid {
     }    
 
     async _queueButtonZoom(factor) {
-      this._buttonZoomQueue.push(factor);
+      // One mobile tap applies the same multiplier as two desktop clicks.
+      const stepFactor = this._isMobileViewport(window.innerWidth) ? factor ** 2 : factor;
+      this._buttonZoomQueue.push(stepFactor);
       if (this._buttonZoomRunning) return;
 
       this._buttonZoomRunning = true;
