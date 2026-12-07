@@ -669,7 +669,7 @@ function applyViewFromState(state) {
 
   if (view === VIEW.MENU) {
     goHome({ skipHistory: true, preserveGridMode: true });
-    window.openOverlayMenu?.();
+    window.openOverlayMenu?.({ animate: false });
     return;
   }
 
@@ -12969,10 +12969,10 @@ function initOverlayMenu() {
     openSubMenuAnimated();
   }
 
-  const openOverlay = (e) => {
-    e?.preventDefault();
+  const openOverlay = ({ animate = true } = {}) => {
     previousFocus = document.activeElement;
 
+    overlay.classList.toggle('is-restored', !animate);
     overlay.classList.add('active');
     overlay.inert = false;
     document.body.classList.add('menu-open');           // <-- mode class for header
@@ -12991,7 +12991,7 @@ function initOverlayMenu() {
     e?.preventDefault();
 
     if (!overlay.classList.contains('active')) return;
-    overlay.classList.remove('active');
+    overlay.classList.remove('active', 'is-restored');
     overlay.inert = true;
     document.body.classList.remove('menu-open');        // <-- remove mode class
     trigger?.setAttribute('aria-expanded', 'false');
@@ -13012,11 +13012,12 @@ function initOverlayMenu() {
   window.closeOverlayMenu = closeOverlay;
 
   const toggleOverlay = (e) => {
+    e.preventDefault();
     const isOpen = overlay.classList.contains('active');
     if (isOpen) {
-      dismissOverlay(e);
+      dismissOverlay();
     } else {
-      openOverlay(e);
+      openOverlay();
     }
   };
   

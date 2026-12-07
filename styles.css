@@ -4065,10 +4065,10 @@ ul.tag-group-switch {
   --overlay-menu-edge-space: clamp(12px, calc(12dvh - 36px), 60px);
   --overlay-submenu-font-size: 2em;
   --overlay-episodes-font-scale: 0.8; /* Episodes will be 80% of normal submenu size */
-  --overlay-menu-panel-ms: 280ms;
+  --overlay-menu-panel-ms: 0ms;
   /* Main menu content animation */
-  --overlay-menu-item-in-ms: 180ms;
-  --overlay-menu-item-stagger-ms: 70ms;
+  --overlay-menu-item-in-ms: 0ms;
+  --overlay-menu-item-stagger-ms: 0ms;
   --overlay-menu-item-dy: 10px; /* starts slightly “above”, moves down into place */
   --overlay-menu-item-ease: cubic-bezier(.2,.8,.2,1);
   clip-path: inset(0 0 100% 0);
@@ -4184,12 +4184,12 @@ ul.tag-group-switch {
   transition-delay: calc(var(--overlay-menu-panel-ms) + var(--menu-i, 0) * var(--overlay-menu-item-stagger-ms));
 }
 
-/* Accessibility: respect reduced motion */
-@media (prefers-reduced-motion: reduce) {
-  #overlay-menu {
-    --overlay-menu-panel-ms: 0ms;
-    --overlay-menu-item-in-ms: 0ms;
-    --overlay-menu-item-stagger-ms: 0ms;
+/* Play the menu transitions for direct interaction when motion is enabled. */
+@media (prefers-reduced-motion: no-preference) {
+  #overlay-menu:not(.is-restored) {
+    --overlay-menu-panel-ms: 280ms;
+    --overlay-menu-item-in-ms: 180ms;
+    --overlay-menu-item-stagger-ms: 70ms;
   }
 }
 
