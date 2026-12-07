@@ -5471,7 +5471,8 @@ body.menu-open header {
     }
 
     /* Stack left/right columns in two-col rows on mobile */
-    .text-subpage .two-col-row {
+    .text-subpage .two-col-row,
+    #subpage-team .two-col-row {
       grid-template-columns: 1fr;   /* one column instead of 25% / 60% */
       column-gap: 0;
       row-gap: 8px;                 /* space between left and right blocks */
