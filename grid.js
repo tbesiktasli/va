@@ -582,20 +582,6 @@ export class Grid {
       };
     }
     
-    _restoreCameraSnapshot(snap, { animate = true } = {}) {
-      if (!snap) return;
-    
-      // Restore zoom first (don’t auto-center)
-      this.setZoomAbsolute?.(snap.zoom, { center: false, animate });
-    
-      // Then restore the same world center
-      this.centerViewportOnWorldPoint?.(snap.worldCenterX, snap.worldCenterY, animate);
-    
-      // Final safety
-      this.clampCameraToBounds?.(animate, 'detail-restore-camera');
-      this._syncPanStateFromDom?.();
-    }    
-
     // Adjust a detail panel size for mobile so it fills ~90% of the viewport
     _applyMobileDetailSizing(width, height) {
       const cfg = this.detailConfig?.mobile || {};
@@ -1583,8 +1569,25 @@ export class Grid {
     exitDetail({ instant = false, restoreCamera = true } = {}) {
       if (!this._detail?.active) return Promise.resolve();
     
-      //const { id, prev } = this._detail;
       const { id, prev, prevState, pushed, cameraPrev } = this._detail;
+      const cameraSnapshot = restoreCamera && !this._isMobileViewport() ? cameraPrev : null;
+
+      if (cameraSnapshot) {
+        // Zoom measures the expanded card before closing it and animates to the restored view.
+        const zoomAnimation = this.setZoomAbsolute(cameraSnapshot.zoom, {
+          center: false,
+          anchor: {
+            x: this._vw() / 2,
+            y: this._vh() / 2,
+            worldX: cameraSnapshot.worldCenterX,
+            worldY: cameraSnapshot.worldCenterY,
+          },
+          animate: !instant,
+          source: 'detail-restore-camera',
+        });
+        if (zoomAnimation) return zoomAnimation;
+      }
+
       const focusObj = this.objects.find(o => o.id === id);
       const el = document.getElementById(id);
 
@@ -1646,42 +1649,28 @@ export class Grid {
       // Remove any temporary overscroll allowance and glide back inside bounds
       if (this._pan) this._pan.slack = 0;
 
-
-      // Restore the previous camera when requested.
-      const restoreCameraNow = () => {
-        if (!restoreCamera) return;
-
-        if (cameraPrev && !this._isMobileViewport?.()) {
-          this._restoreCameraSnapshot(cameraPrev, { animate: !instant });
-        } else {
-          this.clampCameraToBounds?.(!instant, 'exitDetail');
+      if (restoreCamera) {
+        if (cameraSnapshot) {
+          this.centerViewportOnWorldPoint(cameraSnapshot.worldCenterX, cameraSnapshot.worldCenterY, !instant);
         }
-      };
+        this.clampCameraToBounds(!instant, 'exitDetail');
+      }
 
       // Instant exits are used by zoom/pinch operations.
       if (instant) {
-        restoreCameraNow();
         requestAnimationFrame(() => this._setObjectTransitionsEnabled?.(true));
         return Promise.resolve();
       }
 
-      // In cluster view, finish the object's transform animations
-      // BEFORE restoring camera zoom, which temporarily disables
-      // transform transitions through body.zooming.
+      // Wait for the clustered tiles to finish moving before a caller opens another card.
       if (prevState === 'clustered') {
         return new Promise(resolve => {
-          this._waitForObjectTransformsToSettle(() => {
-            restoreCameraNow();
-            resolve();
-          }, {
+          this._waitForObjectTransformsToSettle(resolve, {
             quietMs: 56,
             fallbackMs: 650
           });
         });
       }
-
-      // Preserve existing behavior for other views.
-      restoreCameraNow();
 
       return new Promise(resolve => {
         const done = () => resolve();
@@ -2762,7 +2751,7 @@ export class Grid {
       const factor = targetZoom / current;
       if (Math.abs(factor - 1) < 1e-6) return;
 
-      this.zoom(factor, { anchor, source, animate });
+      const zoomAnimation = this.zoom(factor, { anchor, source, animate });
 
       if (center) {
         const view = (this.currentState === 'pre-cluster') ? 'grouped' : this.currentState;
@@ -2773,6 +2762,8 @@ export class Grid {
         this.clampCameraToBounds(false, 'setZoomAbsolute');
         this._syncPanStateFromDom?.();
       }
+
+      return zoomAnimation;
     }
 
     // NEW: snap back to your configured base zoom
@@ -3011,7 +3002,7 @@ export class Grid {
       if (event) event.preventDefault();
       this._clearButtonZoomQueue();
       if (this._clusterTimer) { clearTimeout(this._clusterTimer); this._clusterTimer = null; }
-      if (this._detail?.active) { this.exitDetail(); }
+      if (this._detail?.active) { this.exitDetail({ restoreCamera: false }); }
     
       const wasClustered = (this.currentState === 'clustered' || this.currentState === 'pre-cluster');
       if (wasClustered && this.baseGroupCenters) {
@@ -3261,7 +3252,9 @@ export class Grid {
       // If a cluster animation was queued, cancel it
       if (this._clusterTimer) { clearTimeout(this._clusterTimer); this._clusterTimer = null; }
       // Close any open detail when changing grid mode
-      if (this._detail?.active) { this.exitDetail(); }
+      if (this._detail?.active) {
+        this.exitDetail({ restoreCamera: this._detail.prevState === 'clustered' });
+      }
 
       // 🆕 remember where we are coming from
       const prevState = this.currentState;
@@ -3481,7 +3474,9 @@ export class Grid {
 
       if (event) event.preventDefault();
       this._clearButtonZoomQueue();
-      if (this._detail?.active) { this.exitDetail(); }
+      if (this._detail?.active) {
+        this.exitDetail({ restoreCamera: this._detail.prevState === 'ungrouped' });
+      }
     
       const prev = this.currentState;
 
