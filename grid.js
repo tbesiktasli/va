@@ -1278,7 +1278,10 @@ export class Grid {
       this.pauseAllVideos?.();
     
       // Start the tile expansion on next frame
+      const detail = this._detail;
       requestAnimationFrame(() => {
+          if (this._detail !== detail) return;
+
           const z = this.zoomLevel || 1;
           el.style.width  = `${W * z}px`;
           el.style.height = `${H * z}px`;
@@ -2752,14 +2755,14 @@ export class Grid {
     }
 
     // NEW: set zoom to an absolute value (not a multiplier), then optionally center
-    setZoomAbsolute(targetZoom, { center = true, animate = true, source = '' } = {}) {
+    setZoomAbsolute(targetZoom, { center = true, anchor = 'center', animate = true, source = '' } = {}) {
       this._clearButtonZoomQueue();
       const current = this.zoomLevel || 1;
       if (!isFinite(targetZoom) || targetZoom <= 0) return;
       const factor = targetZoom / current;
       if (Math.abs(factor - 1) < 1e-6) return;
 
-      this.zoom(factor, { source, animate });
+      this.zoom(factor, { anchor, source, animate });
 
       if (center) {
         const view = (this.currentState === 'pre-cluster') ? 'grouped' : this.currentState;
@@ -2837,8 +2840,6 @@ export class Grid {
         return;
       }
 
-      document.body.classList.toggle('zooming', suppressTransformTransitions);
-
       // --- Keep camera anchored while zooming (default: viewport center) ---
       // Compute the world point currently under the chosen anchor,
       // then re-position the camera after changing zoom so that world point stays put.
@@ -2858,21 +2859,18 @@ export class Grid {
         ay = anchor.y;
       }
 
-      const worldX = (ax - prevLeft) / prev;
-      const worldY = (ay - prevTop) / prev;
+      const worldX = anchor?.worldX ?? (ax - prevLeft) / prev;
+      const worldY = anchor?.worldY ?? (ay - prevTop) / prev;
     
-      // If inline detail is open, close it before zooming.
-      // Otherwise zoom will resize the focused tile back to base size
-      // while leaving the “pushed away” space behind.
-      if (this._detail?.active) {
-        this.exitDetail({ instant: true, restoreCamera: false });
-      }
+      const closingDetail = this._detail?.active;
+      const isPinch = source === 'pinch';
       
       const duration = Math.max(0, cfg.zoomAnimationMs ?? 400);
       const easing = cfg.zoomAnimationEasing ?? 'ease';
-      const animateTiles = animate && suppressTransformTransitions && duration > 0;
+      const animateTiles = suppressTransformTransitions && duration > 0 &&
+        (animate || (isPinch && closingDetail));
 
-      // Sample every tile before cancelling animations so layout reads stay together.
+      // Measure the expanded card and displaced tiles before restoring their layout.
       const tiles = [];
       for (const obj of this.objects) {
         const el = document.getElementById(obj.id);
@@ -2880,8 +2878,18 @@ export class Grid {
         const from = animateTiles ? el.getBoundingClientRect() : null;
         tiles.push({ obj, el, from });
       }
+
+      document.body.classList.toggle('zooming', suppressTransformTransitions);
+      if (closingDetail) {
+        this.exitDetail({ instant: true, restoreCamera: false });
+      }
+
       for (const { el } of tiles) {
-        el._zoomAnimation?.cancel();
+        const previousAnimation = el._zoomAnimation;
+        // Keep the collapse running as later pinch updates resize the tiles.
+        if (isPinch && !closingDetail && previousAnimation?.source === 'pinch') continue;
+
+        previousAnimation?.animation.cancel();
         el._zoomAnimation = null;
       }
       
@@ -2937,16 +2945,20 @@ export class Grid {
           const dy = from.top + from.height / 2 - (to.top + to.height / 2);
           const scaleX = from.width / to.width;
           const scaleY = from.height / to.height;
+          // Append the scale to the tile's view transform so it scales around the tile's center.
           const animation = el.animate(
             [
-              { translate: `${dx}px ${dy}px`, scale: `${scaleX} ${scaleY}` },
-              { translate: '0px 0px', scale: '1' }
+              { translate: `${dx}px ${dy}px`, transform: `scale(${scaleX}, ${scaleY})` },
+              { translate: '0px 0px', transform: 'scale(1)' }
             ],
-            { duration, easing, fill: 'none' }
+            { duration, easing, fill: 'none', composite: 'add' }
           );
 
-          el._zoomAnimation = animation;
-          animations.push(animation.finished.catch(() => {}));
+          const zoomAnimation = { animation, source };
+          el._zoomAnimation = zoomAnimation;
+          animations.push(animation.finished.catch(() => {}).then(() => {
+            if (el._zoomAnimation === zoomAnimation) el._zoomAnimation = null;
+          }));
         }
       }
 
@@ -2954,10 +2966,6 @@ export class Grid {
       // Older zoom animations may have been cancelled by subsequent zooms.
       const finished = Promise.all(animations).then(() => {
         if (zoomToken !== this._zoomToken) return;
-
-        for (const { el } of tiles) {
-          el._zoomAnimation = null;
-        }
 
         if (animate && source !== 'button') this._refitAllText();
         if (suppressTransformTransitions) {
@@ -3782,23 +3790,17 @@ export class Grid {
         let nextZoom = this._pinch.startZoom * (d / this._pinch.startDist);
         nextZoom = Math.max(minZ, Math.min(maxZ, nextZoom));
 
-        // Apply zoom without re-centering the view
-        if (typeof this.setZoomAbsolute === 'function') {
-          // use your existing helper if present
-          this.setZoomAbsolute(nextZoom, { center: false, animate: false, source: 'pinch' });
-        } else {
-          // fallback: multiply current zoom
-          const factor = nextZoom / (this.zoomLevel || 1);
-          this.zoom?.(factor, { source: 'pinch' });
+        // Use the pinch midpoint when measuring the zoom animation's final position.
+        const { worldX, worldY } = this._pinch;
+        const anchor = { x: m.x, y: m.y, worldX, worldY };
+        const previousZoom = this.zoomLevel;
+        this.setZoomAbsolute(nextZoom, { center: false, anchor, animate: false, source: 'pinch' });
+
+        // Moving both fingers together can pan without changing the zoom level.
+        if (this.zoomLevel === previousZoom) {
+          writeCameraLeftTop(m.x - worldX * nextZoom, m.y - worldY * nextZoom);
+          this.clampCameraToBounds(false, 'pinch');
         }
-
-        // Keep the pinch midpoint anchored to the same world point
-        const left = m.x - this._pinch.worldX * nextZoom;
-        const top  = m.y - this._pinch.worldY * nextZoom;
-        writeCameraLeftTop(left, top);
-
-        // Respect bounds (instant clamp is fine during pinch)
-        this.clampCameraToBounds?.(false, 'pinch');
       };
     
       // Bounds that include slack on both sides
