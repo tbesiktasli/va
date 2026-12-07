@@ -1305,18 +1305,16 @@ export class Grid {
       for (const other of this.objects) {
         if (other.id === obj.id) continue;
     
-        const otherEl = document.getElementById(other.id);
         const ocx2 = other.grid_x + other.width / 2;
         const ocy2 = other.grid_y + other.height / 2;
     
-        let vx = ocx2 - center.x;
-        let vy = ocy2 - center.y;
-        let r  = Math.hypot(vx, vy) || 0.0001;
+        const vx = ocx2 - center.x;
+        const vy = ocy2 - center.y;
+        const r = Math.hypot(vx, vy) || 0.0001;
     
         const otherR = 0.5 * Math.hypot(other.width, other.height) + 6;
         const needed = detailRadius + otherR + epsilon;
     
-        const nx = vx / r, ny = vy / r;
         let newR = r;
     
         if (r <= needed) {
@@ -1332,8 +1330,11 @@ export class Grid {
           }
         }
     
-        const newCx = center.x + nx * newR;
-        const newCy = center.y + ny * newR;
+        // A zero translation can still start a CSS transform transition.
+        if (newR === r) continue;
+
+        const newCx = center.x + (vx / r) * newR;
+        const newCy = center.y + (vy / r) * newR;
     
         const newLeft = newCx - other.width / 2;
         const newTop  = newCy - other.height / 2;
@@ -1341,7 +1342,9 @@ export class Grid {
         const ddx = newLeft - other.grid_x;
         const ddy = newTop  - other.grid_y;
     
-        //otherEl.style.transform = `translate(${ddx}px, ${ddy}px)`;
+        if (ddx === 0 && ddy === 0) continue;
+
+        const otherEl = document.getElementById(other.id);
         const z = this.zoomLevel || 1;
         otherEl.style.transform = `translate(${ddx * z}px, ${ddy * z}px)`;
       }
@@ -1446,6 +1449,7 @@ export class Grid {
           className: el.className
         }
       };
+      const detail = this._detail;
     
       // Lift above others & fade small content
       el.classList.add('is-detail', 'detail-fade-out');
@@ -1462,60 +1466,39 @@ export class Grid {
 
       requestAnimationFrame(() => {
         // Ignore a scheduled movement if the detail was already closed.
-        if (!this._detail?.active || this._detail.id !== obj.id) return;
+        if (this._detail !== detail) return;
 
         const R = Math.max(width, height) / 2 + margin;
         const sameGroup = this.objects.filter(
           o => o.groupId === obj.groupId && o.id !== obj.id
         );
-      for (const other of sameGroup) {
-        const otherEl = document.getElementById(other.id);
-        const ocx = other.cluster_x + other.width / 2;
-        const ocy = other.cluster_y + other.height / 2;
-        let vx = ocx - cx, vy = ocy - cy;
-        let r = Math.hypot(vx, vy);
-        if (r < 1e-4) { vx = 1; vy = 0; r = 1; } // degenerate: on center
-        const ro = Math.max(other.width, other.height) / 2;
-        const rMin = R + ro + gap;
-        // Only push outward if overlapping the detail exclusion circle
-        const rr = (r < rMin) ? rMin : r;
-        const k = rr / r;
-        const nccx = cx + vx * k;
-        const nccy = cy + vy * k;
-        const newLeft = nccx - other.width / 2;
-        const newTop  = nccy - other.height / 2;
-        const dx = newLeft - other.grid_x;
-        const dy = newTop  - other.grid_y;
-        otherEl.style.transform = `translate(${dx * z}px, ${dy * z}px)`; // preserves angular order
-      }
+        for (const other of sameGroup) {
+          const ocx = other.cluster_x + other.width / 2;
+          const ocy = other.cluster_y + other.height / 2;
+          let vx = ocx - cx, vy = ocy - cy;
+          let r = Math.hypot(vx, vy);
+          if (r < 1e-4) { vx = 1; vy = 0; r = 1; } // degenerate: on center
+          const ro = Math.max(other.width, other.height) / 2;
+          const rMin = R + ro + gap;
+          if (r >= rMin) continue;
+
+          const k = rMin / r;
+          const newLeft = cx + vx * k - other.width / 2;
+          const newTop = cy + vy * k - other.height / 2;
+          const dx = newLeft - other.grid_x;
+          const dy = newTop - other.grid_y;
+          const otherEl = document.getElementById(other.id);
+          otherEl.style.transform = `translate(${dx * z}px, ${dy * z}px)`;
+        }
       });
       // Leave other groups untouched (their cluster transforms stay as-is)
-    
-      // ---------- Slide focused card to center, then expand ----------
-      const targetLeft1 = cx - obj.width / 2;
-      const targetTop1  = cy - obj.height / 2;
-      const dx1 = targetLeft1 - obj.grid_x;
-      const dy1 = targetTop1  - obj.grid_y;
-      // Stage 1: slide to center (keeps current size)
-      requestAnimationFrame(() => {
-        el.style.transform = `translate(${dx1 * z}px, ${dy1 * z}px)`;
-      });
     
       // Center camera on cluster center (nice polish)
       this.centerViewportOnWorldPoint(cx, cy, /*animate*/ true);
       this._startPanLoop?.();
     
-      // Stage 2: after slide completes, expand keeping center fixed
-      let didExpand = false;
-
       const expand = () => {
-        if (didExpand) return;
-        didExpand = true;
-
-        // 🚧 Guard against races: if detail has been closed or replaced, do nothing
-        if (!this._detail?.active || this._detail.id !== obj.id) {
-          return;
-        }
+        if (this._detail !== detail) return;
 
         const targetLeft2 = cx - width / 2;
         const targetTop2  = cy  - height / 2;
@@ -1542,12 +1525,12 @@ export class Grid {
 
           el.removeEventListener('transitionend', onExpandEnd);
 
-          if (!this._detail?.active || this._detail.id !== obj.id) return;
+          if (this._detail !== detail) return;
 
           const delay = this.detailConfig?.inline?.contentRevealDelayMs ?? 0;
 
           window.setTimeout(() => {
-            if (!this._detail?.active || this._detail.id !== obj.id) return;
+            if (this._detail !== detail) return;
             panel?.__revealContent?.();
           }, delay);
         };
@@ -1571,14 +1554,30 @@ export class Grid {
         );
       };
     
-      const to = setTimeout(expand, 520);
-      const onEnd = (e) => {
-        if (e && e.propertyName !== 'transform') return;
-        el.removeEventListener('transitionend', onEnd);
-        clearTimeout(to);
-        expand();
-      };
-      el.addEventListener('transitionend', onEnd);
+      const targetLeft = cx - obj.width / 2;
+      const targetTop = cy - obj.height / 2;
+      const slideDistance = Math.hypot(targetLeft - obj.cluster_x, targetTop - obj.cluster_y) * z;
+
+      requestAnimationFrame(() => {
+        if (this._detail !== detail) return;
+
+        if (slideDistance < 0.5) {
+          expand();
+          return;
+        }
+
+        const finishSlide = () => {
+          el.removeEventListener('transitionend', onSlideEnd);
+          clearTimeout(slideTimeout);
+          expand();
+        };
+        const onSlideEnd = (e) => {
+          if (e.target === el && e.propertyName === 'transform') finishSlide();
+        };
+        const slideTimeout = window.setTimeout(finishSlide, 520);
+        el.addEventListener('transitionend', onSlideEnd);
+        el.style.transform = `translate(${(targetLeft - obj.grid_x) * z}px, ${(targetTop - obj.grid_y) * z}px)`;
+      });
     
       this.prevState = this.currentState;
       this.currentState = 'detail';
@@ -2766,7 +2765,7 @@ export class Grid {
       const factor = targetZoom / current;
       if (Math.abs(factor - 1) < 1e-6) return;
 
-      this.zoom(factor, { source });
+      this.zoom(factor, { source, animate });
 
       if (center) {
         const view = (this.currentState === 'pre-cluster') ? 'grouped' : this.currentState;
@@ -2813,11 +2812,11 @@ export class Grid {
       if (apply) this.resetZoomToBase(animate);
     }
 
-    zoom(factor, { anchor = 'center', anchorX = null, anchorY = null, source = '' } = {}) {
+    zoom(factor, { anchor = 'center', anchorX = null, anchorY = null, source = '', animate = true } = {}) {
       if (source !== 'button') this._clearButtonZoomQueue();
 
       // Preserve transform animation when leaving cluster view.
-      const suppressTransformTransitions = source !== 'cluster-exit';
+      const suppressTransformTransitions = !animate || source !== 'cluster-exit';
 
       // --- NEW: respect configurable min/max zoom ---
       const cfg   = this.display || {};
@@ -2877,7 +2876,7 @@ export class Grid {
       
       const duration = Math.max(0, cfg.zoomAnimationMs ?? 400);
       const easing = cfg.zoomAnimationEasing ?? 'ease';
-      const animateTiles = suppressTransformTransitions && duration > 0;
+      const animateTiles = animate && suppressTransformTransitions && duration > 0;
 
       // Sample every tile before cancelling animations so layout reads stay together.
       const tiles = [];
@@ -2966,7 +2965,7 @@ export class Grid {
           el._zoomAnimation = null;
         }
 
-        if (source !== 'button') this._refitAllText();
+        if (animate && source !== 'button') this._refitAllText();
         if (suppressTransformTransitions) {
           document.body.classList.remove('zooming');
         }
